@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BI图表管理系统</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .chart-container {
+            height: 400px;
+            margin: 20px 0;
+        }
+        .chart-card {
+            margin-bottom: 20px;
+        }
+        .config-form {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .sidebar {
+            background: #f8f9fa;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .main-content {
+            padding: 20px;
+        }
+        .chart-type-icon {
+            font-size: 2rem;
+            margin-right: 10px;
+        }
+        .loading {
+            text-align: center;
+            padding: 50px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <!-- 侧边栏 -->
+            <div class="col-md-3 sidebar">
+                <h3><i class="fas fa-chart-bar"></i> BI图表管理</h3>
+                
+                <!-- 图表类型选择 -->
+                <div class="mb-3">
+                    <label class="form-label">图表类型</label>
+                    <select class="form-select" id="chartTypeFilter">
+                        <option value="">全部类型</option>
+                        <option value="line">折线图</option>
+                        <option value="bar">柱状图</option>
+                        <option value="pie">饼图</option>
+                        <option value="table">表格</option>
+                    </select>
+                </div>
+                
+                <!-- 搜索 -->
+                <div class="mb-3">
+                    <label class="form-label">搜索图表</label>
+                    <input type="text" class="form-control" id="searchInput" placeholder="输入图表名称...">
+                </div>
+                
+                <!-- 图表列表 -->
+                <div id="chartList">
+                    <div class="loading">
+                        <i class="fas fa-spinner fa-spin"></i> 加载中...
+                    </div>
+                </div>
+                
+                <!-- 新建图表按钮 -->
+                <button class="btn btn-primary w-100" onclick="showCreateForm()">
+                    <i class="fas fa-plus"></i> 新建图表
+                </button>
+            </div>
+            
+            <!-- 主内容区 -->
+            <div class="col-md-9 main-content">
+                <!-- 图表展示区 -->
+                <div id="chartDisplay">
+                    <div class="text-center text-muted">
+                        <i class="fas fa-chart-line fa-3x mb-3"></i>
+                        <h4>选择一个图表进行查看</h4>
+                        <p>从左侧列表中选择一个图表，或创建新的图表</p>
+                    </div>
+                </div>
+                
+                <!-- 图表配置表单 -->
+                <div id="configForm" class="config-form" style="display: none;">
+                    <h4><i class="fas fa-cog"></i> 图表配置</h4>
+                    <form id="chartConfigForm">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">图表名称 *</label>
+                                    <input type="text" class="form-control" id="chartName" required>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">图表类型 *</label>
+                                    <select class="form-select" id="chartType" required>
+                                        <option value="line">折线图</option>
+                                        <option value="bar">柱状图</option>
+                                        <option value="pie">饼图</option>
+                                        <option value="table">表格</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label">图表描述</label>
+                            <textarea class="form-control" id="chartDescription" rows="2"></textarea>
+                        </div>
+                        
+                        <!-- 数据源配置 -->
+                        <h5><i class="fas fa-database"></i> 数据源配置</h5>
+                        <div class="row">
+                            <div class="col-md-8">
+                                <div class="mb-3">
+                                    <label class="form-label">数据接口URL *</label>
+                                    <input type="url" class="form-control" id="dataUrl" required>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label class="form-label">请求方法</label>
+                                    <select class="form-select" id="requestMethod">
+                                        <option value="GET">GET</option>
+                                        <option value="POST">POST</option>
+                                        <option value="PUT">PUT</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">数据路径 (可选)</label>
+                                    <input type="text" class="form-control" id="dataPath" placeholder="如: data.items">
+                                    <small class="form-text text-muted">指定数据在响应中的路径</small>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">请求头 (JSON格式)</label>
+                                    <textarea class="form-control" id="requestHeaders" rows="2" placeholder='{"Authorization": "Bearer token"}'></textarea>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 字段映射配置 -->
+                        <h5><i class="fas fa-map"></i> 字段映射配置</h5>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">X轴字段</label>
+                                    <input type="text" class="form-control" id="xAxisField">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">Y轴字段</label>
+                                    <input type="text" class="form-control" id="yAxisField">
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">维度字段 (逗号分隔)</label>
+                                    <input type="text" class="form-control" id="dimensionFields" placeholder="如: category,region">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">指标字段 (逗号分隔)</label>
+                                    <input type="text" class="form-control" id="metricFields" placeholder="如: sales,profit">
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">分组字段</label>
+                                    <input type="text" class="form-control" id="groupByField">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">颜色分组字段</label>
+                                    <input type="text" class="form-control" id="colorByField">
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-success" onclick="testDataSource()">
+                                <i class="fas fa-flask"></i> 测试数据源
+                            </button>
+                            <button type="button" class="btn btn-info" onclick="getAvailableFields()">
+                                <i class="fas fa-list"></i> 获取可用字段
+                            </button>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save"></i> 保存图表
+                            </button>
+                            <button type="button" class="btn btn-secondary" onclick="hideCreateForm()">
+                                <i class="fas fa-times"></i> 取消
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let currentChartId = null;
+        let charts = [];
+
+        // 页面加载时初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            loadCharts();
+            setupEventListeners();
+        });
+
+        // 设置事件监听器
+        function setupEventListeners() {
+            document.getElementById('chartTypeFilter').addEventListener('change', filterCharts);
+            document.getElementById('searchInput').addEventListener('input', filterCharts);
+            document.getElementById('chartConfigForm').addEventListener('submit', saveChart);
+        }
+
+        // 加载图表列表
+        async function loadCharts() {
+            try {
+                const response = await fetch('/api/charts/');
+                charts = await response.json();
+                renderChartList();
+            } catch (error) {
+                console.error('加载图表列表失败:', error);
+                showAlert('加载图表列表失败', 'danger');
+            }
+        }
+
+        // 渲染图表列表
+        function renderChartList(filteredCharts = null) {
+            const chartList = document.getElementById('chartList');
+            const chartsToRender = filteredCharts || charts;
+
+            if (chartsToRender.length === 0) {
+                chartList.innerHTML = '<div class="text-muted">暂无图表</div>';
+                return;
+            }
+
+            chartList.innerHTML = chartsToRender.map(chart => `
+                <div class="card chart-card" onclick="selectChart('${chart.id}')">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-chart-${getChartTypeIcon(chart.chart_type)} chart-type-icon"></i>
+                            <div>
+                                <h6 class="card-title mb-1">${chart.name}</h6>
+                                <p class="card-text text-muted small mb-0">${chart.description || '无描述'}</p>
+                                <small class="text-muted">${getChartTypeName(chart.chart_type)}</small>
+                            </div>
+                        </div>
+                        <div class="mt-2">
+                            <button class="btn btn-sm btn-outline-primary" onclick="event.stopPropagation(); refreshChart('${chart.id}')">
+                                <i class="fas fa-sync"></i> 刷新
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation(); deleteChart('${chart.id}')">
+                                <i class="fas fa-trash"></i> 删除
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 筛选图表
+        function filterCharts() {
+            const typeFilter = document.getElementById('chartTypeFilter').value;
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+
+            const filteredCharts = charts.filter(chart => {
+                const matchesType = !typeFilter || chart.chart_type === typeFilter;
+                const matchesSearch = !searchTerm || chart.name.toLowerCase().includes(searchTerm);
+                return matchesType && matchesSearch;
+            });
+
+            renderChartList(filteredCharts);
+        }
+
+        // 选择图表
+        async function selectChart(chartId) {
+            currentChartId = chartId;
+            hideCreateForm();
+            await loadChartData(chartId);
+        }
+
+        // 加载图表数据
+        async function loadChartData(chartId) {
+            const chartDisplay = document.getElementById('chartDisplay');
+            chartDisplay.innerHTML = '<div class="loading"><i class="fas fa-spinner fa-spin"></i> 加载图表数据...</div>';
+
+            try {
+                const response = await fetch(`/api/data/chart/${chartId}`);
+                const chartData = await response.json();
+                
+                renderChart(chartData);
+            } catch (error) {
+                console.error('加载图表数据失败:', error);
+                chartDisplay.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle"></i> 加载图表数据失败: ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        // 渲染图表
+        function renderChart(chartData) {
+            const chartDisplay = document.getElementById('chartDisplay');
+            
+            if (!chartData.plotly_config) {
+                chartDisplay.innerHTML = '<div class="alert alert-warning">图表配置无效</div>';
+                return;
+            }
+
+            chartDisplay.innerHTML = `
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5><i class="fas fa-chart-${getChartTypeIcon(chartData.chart_type)}"></i> ${chartData.config.name}</h5>
+                        <div>
+                            <button class="btn btn-sm btn-outline-primary" onclick="refreshChart('${chartData.chart_id}')">
+                                <i class="fas fa-sync"></i> 刷新
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="showChartConfig('${chartData.chart_id}')">
+                                <i class="fas fa-cog"></i> 配置
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div id="plotlyChart" class="chart-container"></div>
+                        <div class="mt-3">
+                            <h6>数据预览</h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm">
+                                    <thead>
+                                        <tr>
+                                            ${Object.keys(chartData.data[0] || {}).map(key => `<th>${key}</th>`).join('')}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${chartData.data.slice(0, 5).map(row => `
+                                            <tr>
+                                                ${Object.values(row).map(value => `<td>${value}</td>`).join('')}
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // 渲染Plotly图表
+            Plotly.newPlot('plotlyChart', chartData.plotly_config.data, chartData.plotly_config.layout, {
+                responsive: true,
+                displayModeBar: true
+            });
+        }
+
+        // 刷新图表
+        async function refreshChart(chartId) {
+            await loadChartData(chartId);
+        }
+
+        // 删除图表
+        async function deleteChart(chartId) {
+            if (!confirm('确定要删除这个图表吗？')) return;
+
+            try {
+                const response = await fetch(`/api/charts/${chartId}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    showAlert('图表删除成功', 'success');
+                    loadCharts();
+                    if (currentChartId === chartId) {
+                        document.getElementById('chartDisplay').innerHTML = `
+                            <div class="text-center text-muted">
+                                <i class="fas fa-chart-line fa-3x mb-3"></i>
+                                <h4>选择一个图表进行查看</h4>
+                            </div>
+                        `;
+                    }
+                } else {
+                    throw new Error('删除失败');
+                }
+            } catch (error) {
+                console.error('删除图表失败:', error);
+                showAlert('删除图表失败', 'danger');
+            }
+        }
+
+        // 显示创建表单
+        function showCreateForm() {
+            document.getElementById('configForm').style.display = 'block';
+            document.getElementById('chartDisplay').innerHTML = '';
+            currentChartId = null;
+        }
+
+        // 隐藏创建表单
+        function hideCreateForm() {
+            document.getElementById('configForm').style.display = 'none';
+            document.getElementById('chartConfigForm').reset();
+        }
+
+        // 测试数据源
+        async function testDataSource() {
+            const url = document.getElementById('dataUrl').value;
+            const method = document.getElementById('requestMethod').value;
+            const headers = document.getElementById('requestHeaders').value;
+            const params = '{}';
+            const body = '{}';
+            const dataPath = document.getElementById('dataPath').value;
+
+            if (!url) {
+                showAlert('请输入数据接口URL', 'warning');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/data/source/test?url=${encodeURIComponent(url)}&method=${method}&headers=${encodeURIComponent(headers)}&params=${encodeURIComponent(params)}&body=${encodeURIComponent(body)}&data_path=${encodeURIComponent(dataPath || '')}`);
+                const result = await response.json();
+
+                if (result.success) {
+                    showAlert(`数据源连接成功！获取到 ${result.data_count} 条数据`, 'success');
+                    console.log('示例数据:', result.sample_data);
+                } else {
+                    showAlert(`数据源连接失败: ${result.message}`, 'danger');
+                }
+            } catch (error) {
+                console.error('测试数据源失败:', error);
+                showAlert('测试数据源失败', 'danger');
+            }
+        }
+
+        // 获取可用字段
+        async function getAvailableFields() {
+            const url = document.getElementById('dataUrl').value;
+            if (!url) {
+                showAlert('请先输入数据接口URL', 'warning');
+                return;
+            }
+
+            // 这里需要先保存一个临时图表配置来获取字段
+            showAlert('请先保存图表配置，然后使用"获取字段"功能', 'info');
+        }
+
+        // 保存图表
+        async function saveChart(event) {
+            event.preventDefault();
+
+            const formData = {
+                name: document.getElementById('chartName').value,
+                description: document.getElementById('chartDescription').value,
+                chart_type: document.getElementById('chartType').value,
+                data_source: {
+                    url: document.getElementById('dataUrl').value,
+                    method: document.getElementById('requestMethod').value,
+                    headers: parseJsonField(document.getElementById('requestHeaders').value),
+                    params: {},
+                    data_path: document.getElementById('dataPath').value || null
+                },
+                field_mapping: {
+                    x_axis: document.getElementById('xAxisField').value || null,
+                    y_axis: document.getElementById('yAxisField').value || null,
+                    dimensions: document.getElementById('dimensionFields').value.split(',').map(s => s.trim()).filter(s => s),
+                    metrics: document.getElementById('metricFields').value.split(',').map(s => s.trim()).filter(s => s),
+                    group_by: document.getElementById('groupByField').value || null,
+                    color_by: document.getElementById('colorByField').value || null
+                },
+                chart_options: {}
+            };
+
+            try {
+                const response = await fetch('/api/charts/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(formData)
+                });
+
+                if (response.ok) {
+                    const newChart = await response.json();
+                    showAlert('图表创建成功', 'success');
+                    hideCreateForm();
+                    loadCharts();
+                    selectChart(newChart.id);
+                } else {
+                    throw new Error('创建失败');
+                }
+            } catch (error) {
+                console.error('保存图表失败:', error);
+                showAlert('保存图表失败', 'danger');
+            }
+        }
+
+        // 工具函数
+        function getChartTypeIcon(type) {
+            const icons = {
+                'line': 'line',
+                'bar': 'bar',
+                'pie': 'pie',
+                'table': 'table'
+            };
+            return icons[type] || 'chart';
+        }
+
+        function getChartTypeName(type) {
+            const names = {
+                'line': '折线图',
+                'bar': '柱状图',
+                'pie': '饼图',
+                'table': '表格'
+            };
+            return names[type] || type;
+        }
+
+        function parseJsonField(value) {
+            if (!value) return {};
+            try {
+                return JSON.parse(value);
+            } catch {
+                return {};
+            }
+        }
+
+        function showAlert(message, type) {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+            alertDiv.innerHTML = `
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+            
+            document.body.insertBefore(alertDiv, document.body.firstChild);
+            
+            setTimeout(() => {
+                alertDiv.remove();
+            }, 5000);
+        }
+    </script>
+</body>
+</html>
